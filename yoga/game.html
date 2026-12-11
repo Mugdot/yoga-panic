@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yoga Panic</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6d8; font-family: system-ui, sans-serif; color: #2f2a26; user-select: none; }
+  canvas { display: block; }
+  .hud { position: absolute; pointer-events: none; }
+  #top { top: 14px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 22px; font-weight: 700; font-size: 18px; }
+  #prompt { top: 56px; left: 24px; text-align: left; background: rgba(255,255,255,.7); padding: 14px 18px; border-radius: 16px; }
+  #prompt #bar { width: 240px; margin: 12px 0 0; }
+  #prompt .label { font-size: 13px; letter-spacing: .15em; text-transform: uppercase; opacity: .6; }
+  #prompt .pose { font-size: 40px; font-weight: 800; margin: 2px 0 8px; }
+  #prompt .key { display: inline-block; min-width: 44px; padding: 6px 12px; border-radius: 10px; background: #2f2a26; color: #fff; font-size: 26px; font-weight: 800; }
+  #bar { width: 320px; height: 10px; border-radius: 99px; background: rgba(0,0,0,.12); margin: 12px auto 0; overflow: hidden; }
+  #bar > div { height: 100%; width: 100%; background: #6e9a6a; }
+  #quip { top: 42%; left: 50%; transform: translate(-50%, -50%); font-size: 30px; font-weight: 900; text-align: center; opacity: 0; transition: opacity .2s; text-shadow: 0 2px 0 #fff; max-width: 80vw; }
+  #bubble { position: absolute; transform: translate(-50%, -100%); max-width: 300px; min-width: 160px; background: #fff; border-radius: 18px; padding: 12px 16px 8px; font-size: 16px; font-weight: 600; line-height: 1.35; box-shadow: 0 6px 18px rgba(0,0,0,.15); cursor: pointer; }
+  #bubble::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); border: 12px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  #bubble .hint { font-size: 11px; opacity: .45; text-align: right; margin-top: 4px; font-weight: 500; }
+  #sub { bottom: 70px; left: 50%; transform: translateX(-50%); background: rgba(20,18,16,.78); color: #fff; padding: 7px 14px; border-radius: 10px; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #music { position: absolute; right: 18px; top: 46px; border: 0; border-radius: 999px; padding: 9px 14px; background: rgba(255,255,255,.85); font-weight: 600; cursor: pointer; z-index: 2; }
+  #skip { position: absolute; right: 18px; bottom: 18px; border: 0; border-radius: 999px; padding: 9px 16px; background: rgba(255,255,255,.85); font-weight: 600; cursor: pointer; }
+  #getup { top: 58%; left: 50%; transform: translateX(-50%); text-align: center; background: rgba(255,255,255,.85); padding: 12px 22px; border-radius: 16px; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+  #getup .big { font-size: 30px; font-weight: 900; color: #c0392b; animation: shake .25s infinite; }
+  #getup .key { display: inline-block; padding: 3px 10px; border-radius: 8px; background: #2f2a26; color: #fff; margin: 0 4px; }
+  #getup .meter { width: 220px; height: 14px; border-radius: 99px; background: rgba(0,0,0,.12); margin: 10px auto 0; overflow: hidden; }
+  #getup .meter.thin { height: 5px; margin-top: 6px; }
+  #getupFill { height: 100%; width: 0; background: #6e9a6a; transition: width .08s; }
+  #getupTime { height: 100%; width: 100%; background: #c0392b; }
+  @keyframes shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-3px) rotate(-2deg) } 75% { transform: translateX(3px) rotate(2deg) } }
+  #keys { bottom: 16px; left: 0; right: 0; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  #keys div { background: rgba(255,255,255,.85); border-radius: 12px; padding: 8px 12px; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+  #keys b { display: inline-block; background: #2f2a26; color: #fff; border-radius: 6px; padding: 1px 7px; margin-right: 6px; }
+  #keys div.hot { background: #6e9a6a; color: #fff; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(239,230,216,.82); }
+  #overlay .card { text-align: center; max-width: 460px; padding: 28px; }
+  #overlay h1 { font-size: 46px; margin: 0 0 6px; }
+  #overlay p { margin: 8px 0; line-height: 1.45; }
+  #overlay button { margin-top: 14px; border: 0; border-radius: 999px; padding: 12px 26px; font-size: 17px; font-weight: 700; background: #6e9a6a; color: #fff; cursor: pointer; }
+  #loading { font-size: 15px; opacity: .7; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="top" class="hud"><span id="score">Score 0</span><span id="combo"></span><span id="time">60s</span></div>
+<div id="prompt" class="hud" style="display:none">
+  <div class="label">Strike this pose</div>
+  <div class="pose" id="poseName">Mountain</div>
+  <span class="key" id="poseKey">A</span>
+  <div id="bar"><div id="barFill"></div></div>
+</div>
+<div id="quip" class="hud"></div>
+<div id="sub" class="hud"></div>
+<button id="music">♪ Music: on</button>
+<div id="bubble" style="display:none"><div class="text"></div><div class="hint">click / Space ▸</div></div>
+<button id="skip" style="display:none">Skip intro ▸▸</button>
+<div id="getup" class="hud" style="display:none">
+  <div class="big">GET UP!</div>
+  <div>Mash <span class="key">SPACE</span></div>
+  <div class="meter"><div id="getupFill"></div></div>
+  <div class="meter thin"><div id="getupTime"></div></div>
+</div>
+<div id="keys" class="hud"></div>
+<div id="overlay"><div class="card">
+  <h1>Yoga Panic</h1>
+  <p>A pose name pops up. Hit its key before the bar runs out.<br>Hit the wrong one and your instructor pays the price.</p>
+  <p id="best"></p>
+  <p id="loading">Loading instructor…</p>
+  <button id="enter" style="display:none">Enter the studio 🔊</button>
+  <button id="start" style="display:none">Start class</button>
+  <p style="font-size:13px;opacity:.6">Free play: close this and mash keys any time.</p>
+</div></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const D = THREE.MathUtils.degToRad;
+const $ = id => document.getElementById(id);
+
+// ---------- scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xefe6d8);
+scene.fog = new THREE.Fog(0xefe6d8, 7, 16);
+const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.05, 50);
+camera.position.set(1.4, 1.5, 4.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.95, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = D(88);
+
+scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8a7a66, 1.2));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
+sun.position.set(2.5, 4.5, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5 });
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+
+// ---------- house ----------
+scene.background = new THREE.Color(0xcfe3ef);
+scene.fog = new THREE.Fog(0xcfe3ef, 12, 40);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, far: 20 });
+sun.shadow.camera.updateProjectionMatrix();
+
+const ROOM = { w: 7, back: -3.2, front: 3.2, h: 2.8 };
+const DOOR = { w: 1.0, h: 2.1 };
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x8fb36b, roughness: 1 }));
+grass.rotation.x = -Math.PI / 2;
+grass.position.y = -0.002;
+grass.receiveShadow = true;
+scene.add(grass);
+const path = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 6), new THREE.MeshStandardMaterial({ color: 0xbdb2a2, roughness: 1 }));
+path.rotation.x = -Math.PI / 2;
+path.position.set(0, -0.001, ROOM.back - 3);
+path.receiveShadow = true;
+scene.add(path);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.w, ROOM.front - ROOM.back), new THREE.MeshStandardMaterial({ color: 0xc9a77c, roughness: 0.85 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xf3ece1, roughness: 0.95 });
+const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
+function box(w, h, d, m, x, y, z) {
+  const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  o.position.set(x, y, z);
+  o.castShadow = true; o.receiveShadow = true;
+  scene.add(o);
+  return o;
+}
+const T = 0.12, sideW = (ROOM.w - DOOR.w) / 2;
+box(sideW, ROOM.h, T, wallMat, -(DOOR.w / 2 + sideW / 2), ROOM.h / 2, ROOM.back);
+box(sideW, ROOM.h, T, wallMat, DOOR.w / 2 + sideW / 2, ROOM.h / 2, ROOM.back);
+box(DOOR.w, ROOM.h - DOOR.h, T, wallMat, 0, DOOR.h + (ROOM.h - DOOR.h) / 2, ROOM.back);
+box(T, ROOM.h, ROOM.front - ROOM.back, wallMat, -ROOM.w / 2, ROOM.h / 2, 0);
+box(T, ROOM.h, ROOM.front - ROOM.back, wallMat, ROOM.w / 2, ROOM.h / 2, 0);
+// door frame
+box(0.06, DOOR.h, 0.16, trimMat, -DOOR.w / 2 - 0.03, DOOR.h / 2, ROOM.back);
+box(0.06, DOOR.h, 0.16, trimMat, DOOR.w / 2 + 0.03, DOOR.h / 2, ROOM.back);
+box(DOOR.w + 0.12, 0.06, 0.16, trimMat, 0, DOOR.h + 0.03, ROOM.back);
+// door on a hinge
+const doorPivot = new THREE.Group();
+doorPivot.position.set(-DOOR.w / 2, 0, ROOM.back + 0.02);
+scene.add(doorPivot);
+const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(DOOR.w - 0.02, DOOR.h - 0.02, 0.05), new THREE.MeshStandardMaterial({ color: 0x6f8f8a, roughness: 0.7 }));
+doorPanel.position.set(DOOR.w / 2, DOOR.h / 2, 0);
+doorPanel.castShadow = true;
+doorPivot.add(doorPanel);
+const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshStandardMaterial({ color: 0xd4b061, metalness: 0.8, roughness: 0.3 }));
+knob.position.set(DOOR.w - 0.12, DOOR.h * 0.48, 0.05);
+doorPivot.add(knob);
+// windows on the back wall
+for (const x of [-2.2, 2.2]) {
+  box(1.2, 0.9, 0.02, new THREE.MeshStandardMaterial({ color: 0xbfe0f2, roughness: 0.1, metalness: 0.1, emissive: 0x6d8ea3, emissiveIntensity: 0.4 }), x, 1.55, ROOM.back + 0.07);
+  box(1.3, 0.06, 0.06, trimMat, x, 1.07, ROOM.back + 0.09);
+}
+// couch
+const couchMat = new THREE.MeshStandardMaterial({ color: 0x5c6b8a, roughness: 0.9 });
+box(1.9, 0.42, 0.85, couchMat, -2.35, 0.21, -2.4);
+box(1.9, 0.5, 0.22, couchMat, -2.35, 0.67, -2.75);
+box(0.22, 0.6, 0.85, couchMat, -3.25, 0.3, -2.4);
+box(0.22, 0.6, 0.85, couchMat, -1.45, 0.3, -2.4);
+// rug-ish poster on the side wall
+box(0.02, 0.9, 0.7, new THREE.MeshStandardMaterial({ color: 0xe9b4a6, roughness: 0.9 }), ROOM.w / 2 - 0.07, 1.6, -0.8);
+const MAT_TOP = 0.008;
+const mat = new THREE.Mesh(new RoundedBoxGeometry(1.95, 0.008, 0.72, 2, 0.003), new THREE.MeshStandardMaterial({ color: 0x8c7bb5, roughness: 0.95 }));
+mat.position.y = 0.004;
+mat.receiveShadow = true;
+scene.add(mat);
+
+// ---------- poses ----------
+// Degrees, XZY euler, in the character's rest-world axes. Arm values are relative to "arms hanging down".
+const POSES = {
+  'Mountain':      { key: 'A', p: { lShoulder: [0, 0, 172], rShoulder: [0, 0, -172] } },
+  'Tree':          { key: 'S', p: { lHip: [-20, 80, 40], lKnee: [145, 0, 0], lAnkle: [20, 0, 0], rHip: [0, 0, -2],
+                                    lShoulder: [0, 0, 168], rShoulder: [0, 0, -168], lElbow: [0, 0, -10], rElbow: [0, 0, 10] } },
+  'Warrior II':    { key: 'D', p: { lHip: [0, 90, 60], lKnee: [62, 0, 0], rHip: [0, -15, -40],
+                                    lShoulder: [0, 0, 90], rShoulder: [0, 0, -90], neck: [0, 60, 0], head: [-5, 15, 0] } },
+  'Downward Dog':  { key: 'F', p: { root: [115, 0, 0], spine: [5, 0, 0], spine2: [4, 0, 0], chest: [4, 0, 0],
+                                    lHip: [-80, 0, 3], rHip: [-80, 0, -3], lAnkle: [-25, 0, 0], rAnkle: [-25, 0, 0],
+                                    lShoulder: [-170, 0, 10], rShoulder: [-170, 0, -10], neck: [-10, 0, 0] } },
+  'Chair':         { key: 'J', p: { spine: [12, 0, 0], spine2: [10, 0, 0], lHip: [-75, 0, 4], rHip: [-75, 0, -4], lKnee: [85, 0, 0], rKnee: [85, 0, 0],
+                                    lAnkle: [-12, 0, 0], rAnkle: [-12, 0, 0], lShoulder: [-160, 0, 8], rShoulder: [-160, 0, -8] } },
+  'Star':          { key: 'K', p: { lHip: [0, 0, 22], rHip: [0, 0, -22], lShoulder: [0, 0, 135], rShoulder: [0, 0, -135], head: [-8, 0, 0] } },
+};
+const FAILS = {
+  'Faceplant':   { root: [80, 0, 0], lHip: [10, 0, 10], rHip: [-30, 0, -10], lShoulder: [-100, 0, 40], rShoulder: [-60, 0, -40], neck: [20, 0, 0] },
+  'Tip Over':    { root: [0, 0, 85], lHip: [0, 0, 40], rKnee: [60, 0, 0], lShoulder: [0, 0, 150], rShoulder: [0, 0, -30], head: [0, 0, 20] },
+  'Splits Gone Wrong': { lHip: [-90, 0, 0], rHip: [90, 0, 0], lShoulder: [0, 0, 120], rShoulder: [0, 0, -160], head: [-20, 0, 0] },
+};
+const NEUTRAL = { lShoulder: [0, 0, 6], rShoulder: [0, 0, -6] };
+
+const BONES = {
+  root: 'bone_0', spine: 'bone_1', spine2: 'bone_2', chest: 'bone_3', neck: 'bone_4', head: 'bone_5',
+  lShoulder: 'bone_7', lElbow: 'bone_8', lWrist: 'bone_9',
+  rShoulder: 'bone_26', rElbow: 'bone_27', rWrist: 'bone_28',
+  lHip: 'bone_44', lKnee: 'bone_45', lAnkle: 'bone_46',
+  rHip: 'bone_48', rKnee: 'bone_49', rAnkle: 'bone_50',
+};
+// bones that can touch the mat, with roughly how far the skin sits below each bone
+const CONTACT = [['bone_47', 0.012], ['bone_51', 0.012], ['bone_46', 0.06], ['bone_50', 0.06], ['bone_9', 0.03], ['bone_28', 0.03],
+                 ['bone_12', 0.015], ['bone_31', 0.015], ['bone_15', 0.015], ['bone_34', 0.015],
+                 ['bone_5', 0.13], ['bone_3', 0.16], ['bone_0', 0.15], ['bone_45', 0.07], ['bone_49', 0.07], ['bone_8', 0.05], ['bone_27', 0.05]];
+// T-pose arms -> hanging down
+const ARM_BASE = { lShoulder: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), D(-88)),
+                   rShoulder: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), D(88)) };
+const FOREARM = {};
+for (const [j, s] of [['lElbow', 'lShoulder'], ['lWrist', 'lShoulder'], ['rElbow', 'rShoulder'], ['rWrist', 'rShoulder']])
+  FOREARM[j] = { q: ARM_BASE[s], inv: ARM_BASE[s].clone().invert() };
+
+// ---------- character ----------
+const character = new THREE.Group();
+scene.add(character);
+const rig = {};
+const current = {}, names = Object.keys(BONES);
+for (const n of names) current[n] = [0, 0, 0];
+let target = NEUTRAL;
+let contacts = [];
+let ready = false;
+
+new GLTFLoader().load('rigged.glb', g => {
+  const model = g.scene;
+  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  character.add(model);
+  model.updateMatrixWorld(true);
+  for (const [k, bn] of Object.entries(BONES)) {
+    const b = model.getObjectByName(bn);
+    const pw = new THREE.Quaternion();
+    b.parent.getWorldQuaternion(pw);
+    rig[k] = { bone: b, rest: b.quaternion.clone(), parentRest: pw, parentRestInv: pw.clone().invert() };
+  }
+  contacts = CONTACT.map(([n, r]) => [model.getObjectByName(n), r]).filter(c => c[0]);
+  ready = true;
+  $('loading').style.display = 'none';
+  $('enter').style.display = '';   // a click is needed before the browser lets us play sound
+}, xhr => {
+  if (xhr.total) $('loading').textContent = `Loading instructor… ${Math.round(xhr.loaded / xhr.total * 100)}%`;
+});
+
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3();
+function applyPose(dt, speed) {
+  const k = 1 - Math.exp(-dt * speed);
+  for (const n of names) {
+    const t = target[n] || [0, 0, 0], c = current[n];
+    for (let i = 0; i < 3; i++) c[i] += (t[i] - c[i]) * k;
+    const r = rig[n];
+    _e.set(D(c[0]), D(c[1]), D(c[2]), 'XZY');
+    _q.setFromEuler(_e);
+    if (ARM_BASE[n]) _q.multiply(ARM_BASE[n]);
+    // forearm/hand values are written in the arms-down frame, so x is a normal elbow bend
+    else if (FOREARM[n]) _q.premultiply(FOREARM[n].inv).multiply(FOREARM[n].q);
+    // world-axis delta -> bone local: parentRest^-1 * delta * parentRest * rest
+    r.bone.quaternion.copy(r.parentRestInv).multiply(_q).multiply(r.parentRest).multiply(r.rest);
+  }
+  character.position.y = 0;
+  character.updateMatrixWorld(true);
+  let minY = Infinity;
+  for (const [b, r] of contacts) { b.getWorldPosition(_v); minY = Math.min(minY, _v.y - r); }
+  character.position.y = MAT_TOP - minY;
+}
+
+// ---------- intro: walk in through the front door, chat, then class ----------
+const START_Z = ROOM.back - 3.2, STOP_Z = 0, WALK_SPEED = 1.15;
+// ---------- audio: voice lines + generated background music ----------
+const SUBS = {
+  bussy: 'Let\'s open up our bussy, baby.',
+  babymama: 'I know your baby mama wants you to be loose.',
+  glutes: 'Let\'s really stretch those glutamases.',
+  mind: 'Open your mind and open your hole.',
+  cutie: 'You damn cutie, stop flirting with me.',
+  dad: 'My dad is so proud of me.',
+  tight: 'Ooh, I\'m so tight.',
+  bend: 'Let\'s bend over and stretch that ass.',
+};
+const VOICE = {};
+for (const n of Object.keys(SUBS)) { const a = new Audio(`voice/${n}.mp3`); a.preload = 'auto'; VOICE[n] = a; }
+let speaking = null, subTimer = 0;
+function stopVoice() { if (speaking) { speaking.pause(); speaking.currentTime = 0; speaking = null; } duck(false); }
+// play a voice line; skipped if another line is still playing, unless forced
+function say(name, { force = false, chance = 1, sub = true } = {}) {
+  if (Math.random() > chance) return false;
+  if (speaking && !speaking.ended && !force) return false;
+  stopVoice();
+  const a = VOICE[name];
+  a.currentTime = 0;
+  a.play().catch(() => {});
+  speaking = a;
+  duck(true);
+  a.onended = () => { if (speaking === a) { speaking = null; duck(false); } };
+  if (sub) { $('sub').textContent = SUBS[name]; $('sub').style.opacity = 1; subTimer = (a.duration || 2) + 0.6; }
+  return true;
+}
+function voiceDur(name) { return VOICE[name].duration || 2.2; }
+
+let actx = null, musicGain = null, musicOn = true, noiseBuf = null;
+const MUSIC_VOL = 0.2, DUCK_VOL = 0.06;
+function duck(on) {
+  if (!musicGain) return;
+  const v = musicOn ? (on ? DUCK_VOL : MUSIC_VOL) : 0;
+  musicGain.gain.cancelScheduledValues(actx.currentTime);
+  musicGain.gain.setTargetAtTime(v, actx.currentTime, on ? 0.08 : 0.4);
+}
+function setMusic(on) {
+  musicOn = on;
+  $('music').textContent = on ? '♪ Music: on' : '♪ Music: off';
+  duck(!!(speaking && !speaking.ended));
+}
+// chill lo-fi loop: Cmaj7 · Am7 · Fmaj7 · G6, 78 bpm
+function startMusic() {
+  if (actx) return;
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  musicGain = actx.createGain();
+  musicGain.gain.value = 0;
+  musicGain.connect(actx.destination);
+  musicGain.gain.setTargetAtTime(musicOn ? MUSIC_VOL : 0, actx.currentTime, 1.2);
+  const lp = actx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 2200; lp.Q.value = 0.3;
+  lp.connect(musicGain);
+  const echo = actx.createDelay(); echo.delayTime.value = 0.385;
+  const fb = actx.createGain(); fb.gain.value = 0.32;
+  echo.connect(fb); fb.connect(echo); echo.connect(lp);
+  noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const CHORDS = [[48, 52, 55, 59], [45, 48, 52, 55], [41, 45, 48, 52], [43, 47, 50, 52]];
+  const ARP = [0, 2, 1, 3, 2, 1, 3, 2];
+  const beat = 60 / 78, sixteenth = beat / 4;
+  function tone(freq, t, dur, vol, type, dest, attack = 0.01) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function noise(t, dur, vol, type, freq) {
+    const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(lp);
+    s.start(t); s.stop(t + dur + 0.02);
+  }
+  function kick(t) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+    g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.connect(g); g.connect(lp); o.start(t); o.stop(t + 0.32);
+  }
+  let step = 0, next = actx.currentTime + 0.1;
+  function schedule() {
+    while (next < actx.currentTime + 0.2) {
+      const bar = Math.floor(step / 16), s = step % 16, chord = CHORDS[bar % 4];
+      const swing = (s % 2) ? sixteenth * 0.12 : 0, t = next + swing;
+      if (s === 0) for (const m of chord) tone(hz(m), t, beat * 4.2, 0.045, 'triangle', lp, 0.6);   // pad
+      if (s % 2 === 0) tone(hz(chord[ARP[(s / 2) % 8]] + 24), t, 0.5, 0.035, 'sine', echo);        // arp
+      if (s === 0 || s === 7 || s === 10) tone(hz(chord[0] - 12), t, 0.55, 0.14, 'sine', lp, 0.02); // bass
+      if (s === 0 || s === 10) kick(t);
+      if (s === 4 || s === 12) noise(t, 0.18, 0.09, 'bandpass', 1800);                              // snare
+      if (s % 4 === 2) noise(t, 0.05, 0.03, 'highpass', 7000);                                       // hat
+      step++; next += sixteenth;
+    }
+  }
+  setInterval(schedule, 25);
+}
+
+const LINES = [
+  { t: 'Oh! Hey! You\'re here already. Sorry, I was stretching in the car.', pose: 'wave' },
+  { v: 'cutie' },
+  { t: 'Welcome to my home studio. That\'s a couch. This is a mat. Very professional.' },
+  { t: 'Today we\'re doing yoga. Ancient. Sacred. I learned it last Tuesday.' },
+  { v: 'babymama' },
+  { t: 'Here\'s the deal: I call a pose, you hit the key, I do the pose.' },
+  { t: 'Hit the wrong key and I fall over. Mash SPACE to get me back up. Please. My back.' },
+  { v: 'mind', pose: 'ready' },
+];
+for (const L of LINES) if (L.v) L.t = SUBS[L.v];
+const GAME_CAM = { pos: new THREE.Vector3(1.4, 1.5, 4.2), look: new THREE.Vector3(0, 0.95, 0) };
+const intro = { on: false, stage: '', t: 0, line: 0, lineT: 0, typed: 0, phase: 0 };
+const camGoal = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+
+function walkPose(p) {
+  const s = Math.sin(p), c = Math.cos(p);
+  return {
+    lHip: [-s * 26, 0, 1], rHip: [s * 26, 0, -1],
+    lKnee: [Math.max(0, c) * 48 + 6, 0, 0], rKnee: [Math.max(0, -c) * 48 + 6, 0, 0],
+    lAnkle: [s * 8, 0, 0], rAnkle: [-s * 8, 0, 0],
+    lShoulder: [s * 22, 0, 7], rShoulder: [-s * 22, 0, -7],
+    lElbow: [-18, 0, 0], rElbow: [-18, 0, 0],
+    spine: [3, s * 4, 0], head: [0, -s * 3, 0],
+  };
+}
+function talkPose(t, kind) {
+  if (kind === 'wave') return {
+    lShoulder: [0, 0, 8], rShoulder: [0, 0, -150], rElbow: [0, 0, -25 + Math.sin(t * 9) * 22],
+    head: [Math.sin(t * 5) * 3, 0, -6],
+  };
+  if (kind === 'ready') return {
+    lShoulder: [-20, 0, 18], rShoulder: [-20, 0, -18], lElbow: [-95, 0, 0], rElbow: [-95, 0, 0],
+    spine: [0, 0, Math.sin(t * 4) * 3], head: [-4, 0, 0],
+  };
+  return {
+    lShoulder: [-18 + Math.sin(t * 2.6) * 8, 0, 14], lElbow: [-65 + Math.sin(t * 3.8) * 22, 0, 0],
+    rShoulder: [-12 + Math.cos(t * 2.1) * 6, 0, -12], rElbow: [-45 + Math.cos(t * 3.1) * 18, 0, 0],
+    head: [Math.sin(t * 6) * 3, Math.sin(t * 1.3) * 9, Math.sin(t * 0.9) * 3],
+    spine: [0, Math.sin(t * 1.1) * 4, 0],
+  };
+}
+function startIntro() {
+  Object.assign(intro, { on: true, stage: 'door', t: 0, line: 0, lineT: 0, typed: 0, phase: 0 });
+  $('overlay').style.display = 'none';
+  $('skip').style.display = '';
+  $('keys').style.display = 'none';
+  character.position.set(0, 0, START_Z);
+  doorPivot.rotation.y = 0;
+  camera.position.set(0.5, 1.65, 4.8);
+  controls.target.set(0, 1.15, ROOM.back);
+  camGoal.pos.copy(camera.position);
+  camGoal.look.copy(controls.target);
+  controls.enabled = false;
+  target = NEUTRAL;
+}
+function endIntro() {
+  if (!intro.on) return;
+  intro.on = false;
+  stopVoice();
+  $('start').style.display = '';
+  $('bubble').style.display = 'none';
+  $('skip').style.display = 'none';
+  $('keys').style.display = '';
+  character.position.z = STOP_Z;
+  doorPivot.rotation.y = 0;
+  camGoal.pos.copy(GAME_CAM.pos);
+  camGoal.look.copy(GAME_CAM.look);
+  intro.camBlend = 1.5;
+  target = NEUTRAL;
+  $('overlay').style.display = 'flex';
+}
+function advanceLine() {
+  const L = LINES[intro.line];
+  if (!L) return;
+  if (intro.typed < L.t.length) { intro.typed = L.t.length; return; }   // first press finishes the line
+  if (L.v) stopVoice();
+  intro.line++; intro.lineT = 0; intro.typed = 0; intro.voiced = false;
+  if (intro.line >= LINES.length) endIntro();
+}
+const _head = new THREE.Vector3();
+function updateIntro(dt) {
+  intro.t += dt;
+  if (intro.stage === 'door') {
+    doorPivot.rotation.y = -Math.min(1, intro.t / 0.9) * D(105);
+    target = NEUTRAL;
+    if (intro.t > 0.9) { intro.stage = 'walk'; intro.t = 0; }
+  } else if (intro.stage === 'walk') {
+    character.position.z = Math.min(STOP_Z, character.position.z + WALK_SPEED * dt);
+    intro.phase += dt * 6.2;
+    target = walkPose(intro.phase);
+    // camera follows him in, then settles in front of the mat
+    camGoal.look.set(0, 1.15, character.position.z);
+    if (character.position.z > ROOM.back + 1.2) doorPivot.rotation.y = Math.min(0, doorPivot.rotation.y + dt * 1.5); // door swings shut
+    if (character.position.z >= STOP_Z) { intro.stage = 'talk'; intro.t = 0; }
+  } else if (intro.stage === 'talk') {
+    camGoal.pos.set(0.9, 1.55, 3.3);
+    camGoal.look.set(0, 1.25, 0);
+    const L = LINES[intro.line];
+    target = talkPose(intro.t, L.pose);
+    if (L.v && !intro.voiced) { say(L.v, { force: true, sub: false }); intro.voiced = true; }
+    intro.lineT += dt;
+    // spoken lines type out in time with the audio
+    const cps = L.v ? L.t.length / Math.max(0.8, voiceDur(L.v) - 0.3) : 38;
+    intro.typed = Math.min(L.t.length, intro.typed + dt * cps);
+    const bubble = $('bubble');
+    bubble.style.display = '';
+    bubble.querySelector('.text').textContent = L.t.slice(0, Math.floor(intro.typed));
+    // auto-advance after the line has been on screen long enough
+    const hold = L.v ? voiceDur(L.v) + 0.9 : L.t.length / 38 + 1.8;
+    if (intro.typed >= L.t.length && intro.lineT > hold) advanceLine();
+  }
+  // speech bubble follows his head
+  if (rig.head && intro.stage === 'talk') {
+    rig.head.bone.getWorldPosition(_head);
+    _head.y += 0.32;
+    _head.project(camera);
+    const b = $('bubble');
+    b.style.left = `${(_head.x * 0.5 + 0.5) * innerWidth}px`;
+    b.style.top = `${(-_head.y * 0.5 + 0.5) * innerHeight}px`;
+  }
+}
+$('skip').onclick = () => { if (intro.on) endIntro(); };
+$('enter').onclick = () => {
+  startMusic();
+  $('enter').style.display = 'none';
+  startIntro();
+};
+$('music').onclick = () => setMusic(!musicOn);
+$('bubble').onclick = () => advanceLine();
+
+// ---------- game ----------
+const poseNames = Object.keys(POSES);
+const keyToPose = {};
+for (const n of poseNames) keyToPose[POSES[n].key.toLowerCase()] = n;
+
+const keysEl = $('keys');
+const keyEls = {};
+for (const n of poseNames) {
+  const d = document.createElement('div');
+  d.innerHTML = `<b>${POSES[n].key}</b>${n}`;
+  keysEl.appendChild(d);
+  keyEls[n] = d;
+}
+
+const GOOD = ['Namaste!', 'Inner peace: unlocked', 'Chakras aligned', 'Flexible king', 'Zen mode', 'Spine said thank you', 'Certified bendy'];
+const LATE = ['Too slow, bro', 'The mat fell asleep', 'Instructor got bored'];
+const BAD = ['That is NOT yoga', 'Hamstring has left the chat', 'Bro pulled something', 'Call the chiropractor', 'Insurance won\'t cover that', 'Ow. Ow. Ow.'];
+const RECOVER = ['He\'s UP!', 'Walked it off', 'Never stay down', 'Comeback king', 'Nobody saw that'];
+const SLOW_UP = ['Took a little nap there', 'Combo? Gone.', 'Slowly peels himself off the mat'];
+const pick = a =>a[Math.floor(Math.random() * a.length)];
+
+let playing = false, score = 0, combo = 0, timeLeft = 60, want = null, window_ = 3, windowLeft = 3;
+let failTimer = 0, quipTimer = 0, lockTimer = 0;
+let best = +localStorage.getItem('yogaPanicBest') || 0;
+$('best').textContent = best ? `Best score: ${best}` : '';
+
+function quip(text, color) {
+  const q = $('quip');
+  q.textContent = text;
+  q.style.color = color;
+  q.style.opacity = 1;
+  quipTimer = 1.1;
+}
+function nextPrompt() {
+  let n;
+  do { n = pick(poseNames); } while (n === want && poseNames.length > 1);
+  want = n;
+  window_ = Math.max(1.1, 3 - score / 900);
+  windowLeft = window_;
+  $('poseName').textContent = n;
+  $('poseKey').textContent = POSES[n].key;
+  for (const [k, el] of Object.entries(keyEls)) el.classList.toggle('hot', false);
+}
+// ----- mistakes and getting back up -----
+const MASH_NEEDED = 6, DOWN_TIME = 2.5;
+let down = false, downTimer = 0, mash = 0, savedCombo = 0;
+function fail(text) {
+  if (down) return;
+  savedCombo = combo;
+  combo = 0;
+  target = FAILS[pick(Object.keys(FAILS))];
+  down = true; downTimer = DOWN_TIME; mash = 0;
+  failTimer = 0; lockTimer = 0;
+  quip(text, '#c0392b');
+  say('tight', { chance: 0.6 });
+  updateGetUp();
+  $('getup').style.display = '';
+  $('prompt').style.opacity = 0.35;
+}
+function mashGetUp() {
+  mash++;
+  // struggle wiggle
+  current.root[2] += (Math.random() - 0.5) * 14;
+  current.chest[0] += (Math.random() - 0.5) * 12;
+  updateGetUp();
+  if (mash >= MASH_NEEDED) recover(true);
+}
+function updateGetUp() {
+  $('getupFill').style.width = `${Math.min(1, mash / MASH_NEEDED) * 100}%`;
+  $('getupTime').style.width = `${Math.max(0, downTimer / DOWN_TIME) * 100}%`;
+}
+function recover(saved) {
+  down = false;
+  target = NEUTRAL;
+  lockTimer = 0.45;            // let him stand up before the next pose
+  $('getup').style.display = 'none';
+  $('prompt').style.opacity = 1;
+  if (saved) {
+    combo = Math.ceil(savedCombo / 2);
+    score += 50;
+    quip(pick(RECOVER) + (combo >= 2 ? `  (combo x${combo} saved)` : ''), '#3d6b39');
+    say('dad', { chance: 0.5 });
+  } else {
+    quip(pick(SLOW_UP), '#8a6d3b');
+  }
+  if (playing) nextPrompt();
+}
+function startGame() {
+  $('overlay').style.display = 'none';
+  $('prompt').style.display = '';
+  playing = true; score = 0; combo = 0; timeLeft = 60; want = null;
+  target = NEUTRAL;
+  say('bussy', { force: true });
+  nextPrompt();
+}
+function endGame() {
+  if (down) { down = false; $('getup').style.display = 'none'; $('prompt').style.opacity = 1; }
+  playing = false;
+  $('prompt').style.display = 'none';
+  if (score > best) { best = score; localStorage.setItem('yogaPanicBest', best); }
+  $('overlay').querySelector('h1').textContent = 'Class dismissed';
+  $('overlay').querySelector('p').innerHTML = `You scored <b>${score}</b>.<br>${score > 1500 ? 'Certified yoga legend.' : score > 600 ? 'Not bad. Your instructor only cried a little.' : 'Your instructor needs a nap.'}`;
+  $('best').textContent = `Best score: ${best}`;
+  $('start').textContent = 'Again';
+  say(score > 1500 ? 'dad' : 'cutie', { force: true });
+  $('overlay').style.display = 'flex';
+  target = NEUTRAL;
+}
+$('start').onclick = startGame;
+$('overlay').addEventListener('click', e => { if (e.target.id === 'overlay' && ready && !playing) $('overlay').style.display = 'none'; });
+
+addEventListener('keydown', e => {
+  if (!ready || e.repeat) return;
+  if (intro.on) {
+    if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (intro.stage === 'talk') advanceLine(); }
+    if (e.key === 'Escape') endIntro();
+    return;
+  }
+  if (down) {
+    if (e.code === 'Space') { e.preventDefault(); mashGetUp(); }
+    return;                    // pose keys do nothing while he's on the floor
+  }
+  if (e.code === 'Space') e.preventDefault();
+  if (e.key.toLowerCase() === 'm') { setMusic(!musicOn); return; }
+  const n = keyToPose[e.key.toLowerCase()];
+  if (!n) return;
+  for (const [p, el] of Object.entries(keyEls)) el.classList.toggle('hot', p === n);
+  if (lockTimer > 0) return;
+  target = POSES[n].p;
+  failTimer = 0;
+  if (!playing) return;
+  if (n === want) {
+    combo++;
+    const gained = Math.round(100 * (1 + windowLeft / window_) * Math.min(1 + combo * 0.1, 3));
+    score += gained;
+    quip(combo >= 5 ? `${pick(GOOD)}  x${combo}` : pick(GOOD), '#3d6b39');
+    if (combo === 5 || combo === 10) say('dad', { force: true });
+    else if (n === 'Downward Dog' || n === 'Chair') say('bend', { chance: 0.6 });
+    else if (n === 'Warrior II' || n === 'Star') say('glutes', { chance: 0.5 });
+    lockTimer = 0.35;
+    nextPrompt();
+  } else {
+    fail(pick(BAD));
+  }
+});
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+function frame() {
+  update(Math.min(clock.getDelta(), 0.05));
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+function update(dt) {
+  if (ready) {
+    if (lockTimer > 0) lockTimer -= dt;
+    if (down) {
+      downTimer -= dt;
+      updateGetUp();
+      if (downTimer <= 0) recover(false);
+    }
+    if (playing) {
+      timeLeft -= dt;
+      if (!down) windowLeft -= dt;   // the pose timer waits while he's down
+      if (windowLeft <= 0 && lockTimer <= 0 && !down) fail(pick(LATE));
+      if (timeLeft <= 0) endGame();
+      $('barFill').style.width = `${Math.max(0, windowLeft / window_) * 100}%`;
+      $('barFill').style.background = windowLeft / window_ < 0.3 ? '#c0392b' : '#6e9a6a';
+    }
+    if (intro.on) updateIntro(dt);
+    applyPose(dt, intro.on && intro.stage === 'walk' ? 14 : down ? 9 : 6);
+  }
+  // smooth camera moves during the intro and the hand-off to the game view
+  if (intro.on || intro.camBlend > 0) {
+    const k = 1 - Math.exp(-dt * 2.2);
+    camera.position.lerp(camGoal.pos, k);
+    controls.target.lerp(camGoal.look, k);
+    if (!intro.on) {
+      intro.camBlend -= dt;
+      if (intro.camBlend <= 0) controls.enabled = true;
+    }
+  }
+  if (quipTimer > 0) { quipTimer -= dt; if (quipTimer <= 0) $('quip').style.opacity = 0; }
+  if (subTimer > 0) { subTimer -= dt; if (subTimer <= 0) $('sub').style.opacity = 0; }
+  $('score').textContent = `Score ${score}`;
+  $('combo').textContent = combo >= 2 ? `Combo x${combo}` : '';
+  $('time').textContent = `${Math.max(0, Math.ceil(timeLeft))}s`;
+  controls.update();
+}
+frame();
+window.__game = {
+  setPose: n => { target = POSES[n] ? POSES[n].p : FAILS[n]; },
+  // debug: jump straight to a pose and render it (no easing)
+  snap: n => {
+    target = POSES[n] ? POSES[n].p : FAILS[n];
+    for (const j of names) current[j] = [...(target[j] || [0, 0, 0])];
+    applyPose(0, 1);
+    renderer.render(scene, camera);
+  },
+  view: (x, y, z) => { camera.position.set(x, y, z); controls.update(); },
+  intro, startIntro, endIntro,
+  audio: () => ({ music: actx && actx.state, speaking: speaking && speaking.src.split('/').pop(), playing: !!(speaking && !speaking.paused), t: speaking && speaking.currentTime }),
+  // debug: run the game clock forward without waiting for the browser
+  step: secs => { for (let s = 0; s < secs; s += 1 / 30) update(1 / 30); renderer.render(scene, camera); },
+  rig,
+};
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
