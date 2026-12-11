@@ -306,9 +306,25 @@ function say(name, { force = false, chance = 1, sub = true } = {}) {
   a.play().catch(() => {});
   speaking = a;
   duck(true);
+  nextVoiceAt = vclock + (a.duration || 2.3) + 8 + Math.random() * 2;
   a.onended = () => { if (speaking === a) { speaking = null; duck(false); } };
   if (sub) { $('sub').textContent = SUBS[name]; $('sub').style.opacity = 1; subTimer = (a.duration || 2) + 0.6; }
   return true;
+}
+// any of the 8 lines, picked at random every time (never the same one twice in a row)
+const LINE_NAMES = Object.keys(SUBS);
+let lastLine = null;
+function randomLine() {
+  let n;
+  do { n = LINE_NAMES[Math.floor(Math.random() * LINE_NAMES.length)]; } while (n === lastLine);
+  return (lastLine = n);
+}
+// after each line, stay quiet for a random 8-10 seconds before the next one
+let vclock = 0, nextVoiceAt = 0;
+const voiceReady = () => vclock >= nextVoiceAt && !(speaking && !speaking.ended);
+function sayRandom({ chance = 1 } = {}) {
+  if (!voiceReady() || Math.random() > chance) return false;
+  return say(randomLine(), { force: true });
 }
 function voiceDur(name) { return VOICE[name].duration || 2.2; }
 
@@ -486,7 +502,13 @@ function updateIntro(dt) {
     camGoal.look.set(0, 1.25, 0);
     const L = LINES[intro.line];
     target = talkPose(intro.t, L.pose);
-    if (L.v && !intro.voiced) { say(L.v, { force: true, sub: false }); intro.voiced = true; }
+    if (L.v && !intro.voiced) {
+      // a spoken line waits for the quiet gap to pass; he just stands there meanwhile
+      if (!voiceReady()) { target = NEUTRAL; $('bubble').style.display = 'none'; return; }
+      L.v = randomLine(); L.t = SUBS[L.v];
+      say(L.v, { force: true, sub: false });
+      intro.voiced = true; intro.lineT = 0; intro.typed = 0;
+    }
     intro.lineT += dt;
     // spoken lines type out in time with the audio
     const cps = L.v ? L.t.length / Math.max(0.8, voiceDur(L.v) - 0.3) : 38;
@@ -571,7 +593,7 @@ function fail(text) {
   down = true; downTimer = DOWN_TIME; mash = 0;
   failTimer = 0; lockTimer = 0;
   quip(text, '#c0392b');
-  say('tight', { chance: 0.6 });
+  sayRandom({ chance: 0.6 });
   updateGetUp();
   $('getup').style.display = '';
   $('prompt').style.opacity = 0.35;
@@ -598,7 +620,7 @@ function recover(saved) {
     combo = Math.ceil(savedCombo / 2);
     score += 50;
     quip(pick(RECOVER) + (combo >= 2 ? `  (combo x${combo} saved)` : ''), '#3d6b39');
-    say('dad', { chance: 0.5 });
+    sayRandom({ chance: 0.5 });
   } else {
     quip(pick(SLOW_UP), '#8a6d3b');
   }
@@ -609,7 +631,7 @@ function startGame() {
   $('prompt').style.display = '';
   playing = true; score = 0; combo = 0; timeLeft = 60; want = null;
   target = NEUTRAL;
-  say('bussy', { force: true });
+  sayRandom({ force: true });
   nextPrompt();
 }
 function endGame() {
@@ -621,7 +643,7 @@ function endGame() {
   $('overlay').querySelector('p').innerHTML = `You scored <b>${score}</b>.<br>${score > 1500 ? 'Certified yoga legend.' : score > 600 ? 'Not bad. Your instructor only cried a little.' : 'Your instructor needs a nap.'}`;
   $('best').textContent = `Best score: ${best}`;
   $('start').textContent = 'Again';
-  say(score > 1500 ? 'dad' : 'cutie', { force: true });
+  sayRandom({ force: true });
   $('overlay').style.display = 'flex';
   target = NEUTRAL;
 }
@@ -653,9 +675,8 @@ addEventListener('keydown', e => {
     const gained = Math.round(100 * (1 + windowLeft / window_) * Math.min(1 + combo * 0.1, 3));
     score += gained;
     quip(combo >= 5 ? `${pick(GOOD)}  x${combo}` : pick(GOOD), '#3d6b39');
-    if (combo === 5 || combo === 10) say('dad', { force: true });
-    else if (n === 'Downward Dog' || n === 'Chair') say('bend', { chance: 0.6 });
-    else if (n === 'Warrior II' || n === 'Star') say('glutes', { chance: 0.5 });
+    if (combo === 5 || combo === 10) sayRandom({ force: true });
+    else sayRandom({ chance: 0.5 });
     lockTimer = 0.35;
     nextPrompt();
   } else {
@@ -671,6 +692,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 function update(dt) {
+  vclock += dt;
   if (ready) {
     if (lockTimer > 0) lockTimer -= dt;
     if (down) {
