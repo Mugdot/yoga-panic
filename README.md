@@ -4,7 +4,9 @@ A silly 3D yoga game that runs in the browser. The instructor walks into his hou
 
 ## Play
 
-You need Python (for a tiny local web server) and an internet connection (three.js loads from a CDN).
+**Play in your browser: https://mugdot.github.io/yoga-panic/**
+
+To run it locally instead, you need Python (for a tiny local web server) and an internet connection (three.js loads from a CDN).
 
 ```powershell
 python -m http.server 8765 --directory yoga
